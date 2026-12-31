@@ -17,10 +17,10 @@ class TileHome extends StatelessWidget {
   Widget build(BuildContext context) {
     final live = !Branding.I.vodOnly;
     final main = <Widget>[
-      if (live) _Tile('Live TV', Icons.live_tv, const Color(0xFF1565C0), onLive, autofocus: true),
-      _Tile('Movies', Icons.movie, const Color(0xFFC62828), onMovies, autofocus: !live),
-      _Tile('Series', Icons.video_library, const Color(0xFF6A1B9A), onSeries),
-      _Tile('Sports Hub', Icons.emoji_events, const Color(0xFF2E7D32), onSports),
+      if (live) _Tile('Live TV', Icons.live_tv, const Color(0xFF1A237E), onLive, autofocus: true),
+      _Tile('Movies', Icons.movie, const Color(0xFF283593), onMovies, autofocus: !live),
+      _Tile('Series', Icons.video_library, const Color(0xFF512DA8), onSeries),
+      _Tile('Sports Hub', Icons.emoji_events, const Color(0xFF7B1FA2), onSports),
     ];
     return Scaffold(
       body: Column(children: [
