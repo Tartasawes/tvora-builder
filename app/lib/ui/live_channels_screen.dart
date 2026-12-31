@@ -21,7 +21,10 @@ const String kFavoritesGroup = '★ Favorites';
 /// above it all.
 class LiveChannelsScreen extends StatefulWidget {
   final String? initialSearch;
-  const LiveChannelsScreen({super.key, this.initialSearch});
+  const LiveChannelsScreen({super.key, this.initialSearch, this.sportsOnly = false});
+
+  /// Show only channels whose name or category looks sports-related.
+  final bool sportsOnly;
   @override
   State<LiveChannelsScreen> createState() => _LiveChannelsScreenState();
 }
@@ -29,6 +32,34 @@ class LiveChannelsScreen extends StatefulWidget {
 class _LiveChannelsScreenState extends State<LiveChannelsScreen> {
   final repo = ChannelRepo.I;
   String? group;
+
+  static const _allSports = 'All Sports';
+  static final _sportsTag = RegExp(
+      r'sport|\b(espn\w*|nfl|nba|nhl|mlb|ufc|wwe|golf|tennis|soccer|football|racing)\b',
+      caseSensitive: false);
+
+  /// The channels this screen is about: everything, or just the sports ones.
+  /// Cached until the channel list is replaced, so big lists aren't re-scanned
+  /// for every category row.
+  List<Channel> get _pool {
+    if (!widget.sportsOnly) return repo.channels;
+    if (!identical(_sportsSource, repo.channels)) {
+      _sportsSource = repo.channels;
+      _sports = repo.channels.where((c) => _sportsTag.hasMatch(c.name) || _sportsTag.hasMatch(c.group)).toList();
+    }
+    return _sports;
+  }
+  List<Channel>? _sportsSource;
+  List<Channel> _sports = const [];
+
+  List<String> get _groups {
+    if (!widget.sportsOnly) return repo.groups;
+    final sports = _pool.map((c) => c.group).toSet();
+    return [_allSports, ...repo.groups.where(sports.contains)];
+  }
+
+  List<Channel> _inGroup(String g) =>
+      widget.sportsOnly && g == _allSports ? _pool : _pool.where((c) => c.group == g).toList();
   String search = '';
   String? activeProfileId;
   Set<String> favorites = {};
@@ -71,10 +102,10 @@ class _LiveChannelsScreenState extends State<LiveChannelsScreen> {
     activeProfileId = await Storage.activeProfileId();
     favorites = await Storage.favorites(activeProfileId);
     locked = await Storage.lockedChannels(activeProfileId);
-    group = repo.groups.isEmpty ? null : repo.groups.first;
+    group = _groups.isEmpty ? null : _groups.first;
     if (!mounted) return;
-    final inGroup = repo.inGroup(group ?? '');
-    previewChannel.value = inGroup.isNotEmpty ? inGroup.first : (repo.channels.isEmpty ? null : repo.channels.first);
+    final inGroup = _inGroup(group ?? '');
+    previewChannel.value = inGroup.isNotEmpty ? inGroup.first : (_pool.isEmpty ? null : _pool.first);
     setState(() {});
     // Guide data may still be streaming in — repaint when it lands.
     if (!repo.epg.loaded) {
@@ -334,21 +365,25 @@ class _LiveChannelsScreenState extends State<LiveChannelsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final groups = [kFavoritesGroup, ...repo.groups];
+    final groups = widget.sportsOnly
+        ? [..._groups, kFavoritesGroup]
+        : [kFavoritesGroup, ..._groups];
     List<Channel> channels;
     if (search.isNotEmpty) {
       final q = search.toLowerCase();
-      channels = repo.channels.where((c) => _matches(c, q)).toList();
+      channels = _pool.where((c) => _matches(c, q)).toList();
     } else if (group == kFavoritesGroup || group == null) {
-      channels = repo.channels.where((c) => favorites.contains(c.id)).toList();
+      channels = _pool.where((c) => favorites.contains(c.id)).toList();
     } else {
-      channels = repo.inGroup(group!);
+      channels = _inGroup(group!);
     }
     final windowStart = _windowStart;
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(search.isNotEmpty ? 'Live — "$search"' : 'Live'),
+        title: Text(search.isNotEmpty
+            ? '${widget.sportsOnly ? 'Sports' : 'Live'} — "$search"'
+            : widget.sportsOnly ? 'Sports' : 'Live'),
         actions: [
           if (search.isNotEmpty)
             IconButton(icon: const Icon(Icons.close), tooltip: 'Clear search', onPressed: () => setState(() => search = '')),
@@ -356,7 +391,7 @@ class _LiveChannelsScreenState extends State<LiveChannelsScreen> {
         ],
       ),
       body: Row(children: [
-        SectionRail(current: AppSection.live, railFocus: _railFocus),
+        SectionRail(current: widget.sportsOnly ? AppSection.sports : AppSection.live, railFocus: _railFocus),
         const VerticalDivider(width: 1),
         Expanded(child: Column(children: [
         ValueListenableBuilder<Channel?>(
@@ -386,7 +421,9 @@ class _LiveChannelsScreenState extends State<LiveChannelsScreen> {
                 itemCount: groups.length,
                 itemBuilder: (_, i) {
                   final isFav = groups[i] == kFavoritesGroup;
-                  final count = isFav ? favorites.length : repo.inGroup(groups[i]).length;
+                  final count = isFav
+                      ? _pool.where((c) => favorites.contains(c.id)).length
+                      : _inGroup(groups[i]).length;
                   return TvTile(
                     autofocus: i == 0,
                     selected: groups[i] == group && search.isEmpty,

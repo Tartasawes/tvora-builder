@@ -11,7 +11,7 @@ import 'settings_screen.dart';
 import 'tv_widgets.dart';
 import 'watch_party_screen.dart';
 
-enum AppSection { home, live, catchup, movies, series, watchParty, multiview, recordings }
+enum AppSection { home, live, sports, catchup, movies, series, watchParty, multiview, recordings }
 
 /// Ghost-style section rail. Home has always had it; now Live, Catchup,
 /// Movies and Series carry the same one, so ◀ from the leftmost column lands
@@ -101,6 +101,9 @@ class SectionRail extends StatelessWidget {
         TvRailTile(icon: Icons.live_tv, label: 'Live', expanded: expanded,
             selected: current == AppSection.live, focusNode: nodeFor(AppSection.live),
             onSelect: () => _go(context, AppSection.live, (_) => const LiveChannelsScreen())),
+        TvRailTile(icon: Icons.sports_soccer, label: 'Sports', expanded: expanded,
+            selected: current == AppSection.sports, focusNode: nodeFor(AppSection.sports),
+            onSelect: () => _go(context, AppSection.sports, (_) => const LiveChannelsScreen(sportsOnly: true))),
         TvRailTile(icon: Icons.history, label: 'Catchup', expanded: expanded,
             selected: current == AppSection.catchup, focusNode: nodeFor(AppSection.catchup),
             onSelect: () => _go(context, AppSection.catchup, (_) => const CatchupScreen())),
