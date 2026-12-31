@@ -7,6 +7,7 @@ import 'movies_screen.dart';
 import 'multiview_screen.dart';
 import 'recordings_screen.dart';
 import 'series_screen.dart';
+import 'sports_screen.dart';
 import 'settings_screen.dart';
 import 'tv_widgets.dart';
 import 'watch_party_screen.dart';
@@ -101,9 +102,9 @@ class SectionRail extends StatelessWidget {
         TvRailTile(icon: Icons.live_tv, label: 'Live', expanded: expanded,
             selected: current == AppSection.live, focusNode: nodeFor(AppSection.live),
             onSelect: () => _go(context, AppSection.live, (_) => const LiveChannelsScreen())),
-        TvRailTile(icon: Icons.sports_soccer, label: 'Sports', expanded: expanded,
+        TvRailTile(icon: Icons.emoji_events, label: 'Sports', expanded: expanded,
             selected: current == AppSection.sports, focusNode: nodeFor(AppSection.sports),
-            onSelect: () => _go(context, AppSection.sports, (_) => const LiveChannelsScreen(sportsOnly: true))),
+            onSelect: () => _go(context, AppSection.sports, (_) => const SportsScreen())),
         TvRailTile(icon: Icons.history, label: 'Catchup', expanded: expanded,
             selected: current == AppSection.catchup, focusNode: nodeFor(AppSection.catchup),
             onSelect: () => _go(context, AppSection.catchup, (_) => const CatchupScreen())),
