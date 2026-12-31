@@ -6,11 +6,11 @@ on:
       app_name:
         description: "App name shown on the TV (e.g. Maze TV)"
         required: true
-        default: "HyDr0"
+        default: "TVora"
       package_id:
         description: "Unique package id, lowercase (e.g. com.mybrand.tv)"
         required: true
-        default: "com.mazetv.player"
+        default: "com.tvora.player"
       primary_color:
         description: "Brand color, hex (#RRGGBB)"
         required: true
@@ -51,7 +51,7 @@ on:
       pair_base_url:
         description: "Your Netlify site URL (e.g. https://mazetv.netlify.app) — enables 'Sign in with a code' on the login screen"
         required: false
-        default: "https://wm-apk-builder.netlify.app"
+        default: ""
 
 permissions:
   contents: write
