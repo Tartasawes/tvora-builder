@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'catchup_screen.dart';
 import 'live_channels_screen.dart';
 import 'movies_screen.dart';
+import 'my_list_screen.dart';
 import 'multiview_screen.dart';
 import 'recordings_screen.dart';
 import 'series_screen.dart';
@@ -12,7 +13,7 @@ import 'settings_screen.dart';
 import 'tv_widgets.dart';
 import 'watch_party_screen.dart';
 
-enum AppSection { home, live, sports, catchup, movies, series, watchParty, multiview, recordings }
+enum AppSection { home, live, sports, catchup, movies, series, myList, watchParty, multiview, recordings }
 
 /// Ghost-style section rail. Home has always had it; now Live, Catchup,
 /// Movies and Series carry the same one, so ◀ from the leftmost column lands
@@ -115,6 +116,9 @@ class SectionRail extends StatelessWidget {
       TvRailTile(icon: Icons.video_library, label: 'Series', expanded: expanded,
           selected: current == AppSection.series, focusNode: nodeFor(AppSection.series),
           onSelect: () => _go(context, AppSection.series, (_) => const SeriesScreen())),
+      TvRailTile(icon: Icons.bookmark, label: 'My List', expanded: expanded,
+          selected: current == AppSection.myList, focusNode: nodeFor(AppSection.myList),
+          onSelect: () => _go(context, AppSection.myList, (_) => const MyListScreen())),
       if (!Branding.I.vodOnly) ...[
         TvRailTile(icon: Icons.groups, label: 'Watch Party', expanded: expanded,
             selected: current == AppSection.watchParty, focusNode: nodeFor(AppSection.watchParty),

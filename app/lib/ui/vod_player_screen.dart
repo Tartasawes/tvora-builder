@@ -5,13 +5,17 @@ import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import '../models/vod.dart';
+import '../services/channel_repo.dart';
+import '../services/library.dart';
 import '../services/storage.dart';
+import 'player_options.dart';
 import 'tv_widgets.dart';
 
 /// Full-screen movie player with remote-friendly controls.
 ///   OK / Enter      play ⇄ pause (and shows the overlay)
 ///   ◀ ▶             skip 10 s back / forward   (hold-repeat works)
-///   ▲ ▼             skip 60 s back / forward
+///   ▲               skip 60 s forward
+///   ▼ / Menu        subtitles, audio language, sleep timer
 ///   ⏪ ⏩ ⏯          same, if the remote has them
 ///   Back            leave (position is remembered for Resume)
 /// The overlay (title, progress bar, time) shows on any key and hides after
@@ -20,7 +24,51 @@ import 'tv_widgets.dart';
 class VodPlayerScreen extends StatefulWidget {
   final VodItem item;
   final int startAtSeconds;
-  const VodPlayerScreen({super.key, required this.item, this.startAtSeconds = 0});
+
+  /// For a series: every episode in order, with [item] at [index], so the next
+  /// one can start by itself.
+  final List<VodItem> queue;
+  final int index;
+  final String seriesId;
+  const VodPlayerScreen({super.key, required this.item, this.startAtSeconds = 0,
+      this.queue = const [], this.index = 0, this.seriesId = ''});
+
+  /// Opens a series at [index], resuming where that episode was left.
+  static Future<void> openEpisodes(BuildContext context, SeriesItem series,
+      List<SeriesEpisode> episodes, int index) async {
+    final queue = [
+      for (final e in episodes)
+        VodItem(id: 'ep_${e.id}', name: '${series.name} · S${e.season}E${e.episode}',
+            group: series.name, cover: series.cover, streamUrl: e.streamUrl)
+    ];
+    final at = await Storage.resumePosition(queue[index].id) ?? 0;
+    if (!context.mounted) return;
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => VodPlayerScreen(
+        item: queue[index], startAtSeconds: at, queue: queue, index: index, seriesId: series.id)));
+  }
+
+  /// Plays a Continue Watching entry from where it was left.
+  static Future<void> resume(BuildContext context, Saved s) async {
+    if (s.kind == 'episode') {
+      try {
+        final x = ChannelRepo.I.xtream;
+        final episodes = x == null ? <SeriesEpisode>[] : await x.seriesEpisodes(s.seriesId);
+        final i = episodes.indexWhere((e) => 'ep_${e.id}' == s.id);
+        if (i >= 0 && context.mounted) {
+          final name = s.name.split(' · S').first;
+          await openEpisodes(context,
+              SeriesItem(id: s.seriesId, name: name, group: '', cover: s.cover), episodes, i);
+          return;
+        }
+      } catch (_) {
+        // Fall back to playing just this episode.
+      }
+    }
+    final at = await Storage.resumePosition(s.id) ?? 0;
+    if (!context.mounted) return;
+    await Navigator.push(context, MaterialPageRoute(builder: (_) =>
+        VodPlayerScreen(item: s.toVod(), startAtSeconds: at, seriesId: s.seriesId)));
+  }
   @override
   State<VodPlayerScreen> createState() => _VodPlayerScreenState();
 }
@@ -35,6 +83,17 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
   bool buffering = true;
   bool overlay = true;
   bool _seekedToStart = false;
+  late VodItem item = widget.item;
+  late int idx = widget.index;
+  late int _startAt = widget.startAtSeconds;
+  int _countdown = 0; // seconds until the next episode; 0 = not counting
+  Timer? _next;
+  bool get _hasNext => idx + 1 < widget.queue.length;
+
+  Saved _saved(VodItem v) => widget.seriesId.isEmpty
+      ? Saved.movie(v)
+      : Saved(kind: 'episode', id: v.id, name: v.name, cover: v.cover,
+          streamUrl: v.streamUrl, seriesId: widget.seriesId);
   String? error;
   Timer? _hide;
   Timer? _saveTimer;
@@ -57,15 +116,15 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
       // Resume once we know the media is loaded (duration known).
       if (!_seekedToStart && d > Duration.zero) {
         _seekedToStart = true;
-        if (widget.startAtSeconds > 0) player.seek(Duration(seconds: widget.startAtSeconds));
+        if (_startAt > 0) player.seek(Duration(seconds: _startAt));
       }
     }));
     _subs.add(player.stream.playing.listen((p) { if (mounted) setState(() => playing = p); }));
     _subs.add(player.stream.buffering.listen((b) { if (mounted) setState(() => buffering = b); }));
     _subs.add(player.stream.completed.listen((done) {
-      if (done) Storage.clearResumePosition(widget.item.id);
+      if (done) _onCompleted();
     }));
-    player.open(Media(widget.item.streamUrl));
+    player.open(Media(item.streamUrl));
     _saveTimer = Timer.periodic(const Duration(seconds: 5), (_) => _savePosition());
     _scheduleHide();
   }
@@ -75,11 +134,52 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
     final secs = position.inSeconds;
     // Don't remember the first minute (nothing to resume) or the last two
     // (effectively finished).
-    if (secs < 60 || secs > duration.inSeconds - 120) {
-      Storage.clearResumePosition(widget.item.id);
-    } else {
-      Storage.setResumePosition(widget.item.id, secs);
+    if (secs > duration.inSeconds - 120) {
+      Storage.clearResumePosition(item.id);
+      Library.finished(_saved(item));
+    } else if (secs >= 60) {
+      Storage.setResumePosition(item.id, secs);
+      Library.keepWatching(_saved(item));
     }
+  }
+
+  Future<void> _onCompleted() async {
+    // A dropped connection can also end a stream; only count a real ending.
+    if (duration == Duration.zero || position.inSeconds < duration.inSeconds - 120) return;
+    final done = item;
+    await Storage.clearResumePosition(done.id);
+    await Library.finished(_saved(done));
+    if (!mounted || !_hasNext || _countdown > 0 || item.id != done.id) return;
+    await Library.keepWatching(_saved(widget.queue[idx + 1]));
+    if (!mounted) return;
+    setState(() => _countdown = 10);
+    _next = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (_countdown <= 1) {
+        _playNext();
+      } else {
+        setState(() => _countdown--);
+      }
+    });
+  }
+
+  Future<void> _playNext() async {
+    _next?.cancel();
+    if (!_hasNext) return;
+    final nextItem = widget.queue[idx + 1];
+    final at = await Storage.resumePosition(nextItem.id) ?? 0;
+    if (!mounted) return;
+    setState(() {
+      idx++;
+      item = nextItem;
+      _startAt = at;
+      _seekedToStart = false;
+      position = Duration.zero;
+      duration = Duration.zero;
+      _countdown = 0;
+      error = null;
+    });
+    await player.open(Media(item.streamUrl));
+    _showOverlay();
   }
 
   void _scheduleHide() {
@@ -103,11 +203,15 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
   KeyEventResult _onKey(FocusNode _, KeyEvent e) {
     if (e is KeyUpEvent) return KeyEventResult.ignored;
     final k = e.logicalKey;
+    if (k == LogicalKeyboardKey.arrowDown || k == LogicalKeyboardKey.contextMenu) {
+      if (e is KeyDownEvent) showPlayerOptions(context, player);
+      return KeyEventResult.handled;
+    }
+    if (_countdown > 0 && _activate.contains(k)) { _playNext(); return KeyEventResult.handled; }
     if (_activate.contains(k)) { player.playOrPause(); _showOverlay(); return KeyEventResult.handled; }
     if (k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.mediaRewind) { _seekBy(-10); return KeyEventResult.handled; }
     if (k == LogicalKeyboardKey.arrowRight || k == LogicalKeyboardKey.mediaFastForward) { _seekBy(10); return KeyEventResult.handled; }
     if (k == LogicalKeyboardKey.arrowUp) { _seekBy(60); return KeyEventResult.handled; }
-    if (k == LogicalKeyboardKey.arrowDown) { _seekBy(-60); return KeyEventResult.handled; }
     if (k == LogicalKeyboardKey.mediaPlay) { player.play(); _showOverlay(); return KeyEventResult.handled; }
     if (k == LogicalKeyboardKey.mediaPause) { player.pause(); _showOverlay(); return KeyEventResult.handled; }
     return KeyEventResult.ignored;
@@ -118,6 +222,7 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
     _savePosition();
     _hide?.cancel();
     _saveTimer?.cancel();
+    _next?.cancel();
     for (final s in _subs) { s.cancel(); }
     // Native crash guard: on Fire OS the app segfaults (SIGSEGV on the
     // main thread, inside libmpv) if the player is freed while the hardware
@@ -154,6 +259,16 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
             )),
           if (!playing && !buffering && error == null)
             Center(child: Icon(Icons.pause_circle_filled, size: 96, color: Colors.white.withOpacity(0.85))),
+          if (_countdown > 0)
+            Positioned(
+              top: 32, right: 32,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(8)),
+                child: Text('Next episode in $_countdown s  ·  OK to play now  ·  Back to stop',
+                    style: const TextStyle(color: Colors.white, fontSize: 16)),
+              ),
+            ),
           if (overlay)
             Positioned(
               left: 0, right: 0, bottom: 0,
@@ -164,7 +279,7 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
                       colors: [Colors.transparent, Colors.black87]),
                 ),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                  Text(widget.item.name, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+                  Text(item.name, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
                   const SizedBox(height: 12),
                   ClipRRect(
                     borderRadius: BorderRadius.circular(4),
@@ -176,7 +291,7 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
                     const SizedBox(width: 8),
                     Text('${_t(position)} / ${_t(duration)}', style: const TextStyle(fontSize: 14, color: Colors.white)),
                     const Spacer(),
-                    const Text('OK play/pause   ◀ ▶ 10s   ▲ ▼ 1 min', style: TextStyle(fontSize: 12, color: Colors.white54)),
+                    const Text('OK play/pause   ◀ ▶ 10s   ▲ +1 min   ▼ options', style: TextStyle(fontSize: 12, color: Colors.white54)),
                   ]),
                 ]),
               ),

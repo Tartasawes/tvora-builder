@@ -9,6 +9,7 @@ import '../models/channel.dart';
 import '../services/channel_repo.dart';
 import '../services/live_stream_tuning.dart';
 import '../services/storage.dart';
+import 'player_options.dart';
 import 'tv_widgets.dart';
 
 /// Settings > Player toggle — some Android TV boxes hang with a black
@@ -19,7 +20,8 @@ import 'tv_widgets.dart';
 /// crashing playback.
 const kForceSoftwareDecodeKey = 'force_software_decode';
 
-/// Full-screen live player. Remote: Up/Down = channel +/-, OK = info overlay, Back = exit.
+/// Full-screen live player. Remote: Up/Down = channel +/-, OK = info overlay,
+/// Right/Menu = subtitles, audio and sleep timer, Back = exit.
 class PlayerScreen extends StatefulWidget {
   final List<Channel> playlist;
   final int index;
@@ -192,6 +194,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
           if (k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.gameButtonA) {
             setState(() => overlay = !overlay); if (overlay) _scheduleHide(); return KeyEventResult.handled;
           }
+          if (k == LogicalKeyboardKey.arrowRight || k == LogicalKeyboardKey.contextMenu) {
+            showPlayerOptions(context, player); return KeyEventResult.handled;
+          }
           final label = e.character;
           if (label != null && RegExp(r'^[0-9]$').hasMatch(label)) { _onDigit(label); return KeyEventResult.handled; }
           return KeyEventResult.ignored;
@@ -252,6 +257,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                             style: const TextStyle(fontSize: 18, color: Colors.white70)),
                     ]),
                   ),
+                  const Text('▶ options   ', style: TextStyle(color: Colors.white38, fontSize: 13)),
                   Text('${idx + 1} / ${widget.playlist.length}', style: const TextStyle(color: Colors.white54)),
                 ]),
               ),

@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
-import '../models/channel.dart';
 import '../models/vod.dart';
 import '../services/channel_repo.dart';
-import 'player_screen.dart';
+import '../services/library.dart';
 import 'tv_widgets.dart';
+import 'vod_player_screen.dart';
 
-/// Episode list for one series. Episodes are handed to [PlayerScreen] as a
-/// single flat playlist (sorted by season/episode) so the remote's
-/// channel-up/down keys naturally step to the next/previous episode.
+/// Episode list for one series. Episodes play in [VodPlayerScreen], which
+/// remembers the position and starts the next one by itself.
 class SeriesDetailScreen extends StatefulWidget {
   final SeriesItem series;
   const SeriesDetailScreen({super.key, required this.series});
@@ -20,10 +19,12 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
   bool loading = true;
   String? error;
   List<SeriesEpisode> episodes = [];
+  bool saved = false;
 
   @override
   void initState() {
     super.initState();
+    Library.inMyList(Saved.series(widget.series)).then((v) { if (mounted) setState(() => saved = v); });
     _load();
   }
 
@@ -43,18 +44,11 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
     }
   }
 
-  void _play(int index) {
-    final playlist = episodes
-        .map((e) => Channel(
-              id: 'ep_${e.id}',
-              name: 'S${e.season}E${e.episode} · ${e.title}',
-              group: widget.series.name,
-              logo: widget.series.cover,
-              streamUrl: e.streamUrl,
-              epgId: '',
-            ))
-        .toList();
-    Navigator.push(context, MaterialPageRoute(builder: (_) => PlayerScreen(playlist: playlist, index: index)));
+  void _play(int index) => VodPlayerScreen.openEpisodes(context, widget.series, episodes, index);
+
+  Future<void> _toggleSaved() async {
+    final v = await Library.toggleMyList(Saved.series(widget.series));
+    if (mounted) setState(() => saved = v);
   }
 
   @override
@@ -66,8 +60,16 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
           : error != null
               ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(error!, textAlign: TextAlign.center)))
               : ListView.builder(
-                  itemCount: episodes.length,
-                  itemBuilder: (_, i) {
+                  itemCount: episodes.length + 1,
+                  itemBuilder: (_, row) {
+                    if (row == 0) {
+                      return TvTile(
+                        leading: Icon(saved ? Icons.bookmark : Icons.bookmark_border),
+                        title: Text(saved ? 'Remove from My List' : 'Add to My List'),
+                        onSelect: _toggleSaved,
+                      );
+                    }
+                    final i = row - 1;
                     final e = episodes[i];
                     return TvTile(
                       autofocus: i == 0,

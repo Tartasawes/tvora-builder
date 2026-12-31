@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
 import 'config/branding.dart';
 import 'services/live_stream_tuning.dart';
+import 'services/sleep_timer.dart';
 import 'config/theme_controller.dart';
 import 'services/storage.dart';
 import 'ui/home_screen.dart';
@@ -33,6 +34,7 @@ class MazeTvApp extends StatelessWidget {
         final bg = ThemeController.background.value;
         return MaterialApp(
         title: b.appName,
+        navigatorKey: SleepTimer.navigatorKey,
         debugShowCheckedModeBanner: false,
         theme: ThemeData(
           brightness: Brightness.dark,

@@ -5,6 +5,7 @@ import '../models/vod.dart';
 import '../services/channel_repo.dart';
 import '../services/storage.dart';
 import 'tv_widgets.dart';
+import '../services/library.dart';
 import 'vod_player_screen.dart';
 
 /// Movie detail page, Ghost-style: blurred backdrop, poster, title with
@@ -21,10 +22,12 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
   VodInfo? info;
   bool loading = true;
   int resumeAt = 0;
+  bool saved = false;
 
   @override
   void initState() {
     super.initState();
+    Library.inMyList(Saved.movie(widget.item)).then((v) { if (mounted) setState(() => saved = v); });
     _load();
   }
 
@@ -145,6 +148,18 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                       ),
                     ] else
                       TvButton(label: 'Play', icon: Icons.play_arrow, autofocus: true, onPressed: () => _play()),
+                    OutlinedButton.icon(
+                      onPressed: () async {
+                        final now = await Library.toggleMyList(Saved.movie(v));
+                        if (mounted) setState(() => saved = now);
+                      },
+                      icon: Icon(saved ? Icons.bookmark : Icons.bookmark_border),
+                      label: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
+                        child: Text(saved ? 'In My List' : 'Add to My List', style: const TextStyle(fontSize: 18)),
+                      ),
+                      style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: BorderSide(color: accent)),
+                    ),
                     if (info?.trailer.isNotEmpty ?? false)
                       OutlinedButton.icon(
                         onPressed: _trailer,

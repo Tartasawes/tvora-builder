@@ -5,6 +5,8 @@ import '../models/channel.dart';
 import '../models/profile.dart';
 import '../models/vod.dart';
 import '../services/channel_repo.dart';
+import '../services/library.dart';
+import 'vod_player_screen.dart';
 import '../services/ota_service.dart';
 import '../services/storage.dart';
 import 'live_channels_screen.dart';
@@ -35,6 +37,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool loading = true;
   String? activeProfileId;
   List<Channel> mostWatched = [];
+  List<Saved> continuing = [];
   /// Whichever poster is highlighted. A ValueNotifier so the hero and the
   /// wallpaper repaint on their own — moving the remote across a row used to
   /// rebuild every row on Home for each step, which is what made it stutter.
@@ -43,11 +46,13 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    Library.changes.addListener(_loadContinuing);
     _boot();
   }
 
   @override
   void dispose() {
+    Library.changes.removeListener(_loadContinuing);
     _showcaseN.dispose();
     super.dispose();
   }
@@ -73,6 +78,7 @@ class _HomeScreenState extends State<HomeScreen> {
       activeProfileId ??= await Storage.activeProfileId();
 
       await _loadMostWatched();
+      await _loadContinuing(); // after the profile is chosen
       if (!mounted) return;
       setState(() => loading = false);
       // Catalogs can be thousands of titles — never hold the whole screen
@@ -216,6 +222,11 @@ class _HomeScreenState extends State<HomeScreen> {
       _catalogsLoading = false;
       if (mounted) setState(() {});
     }
+  }
+
+  Future<void> _loadContinuing() async {
+    final list = await Library.continueWatching();
+    if (mounted) setState(() => continuing = list);
   }
 
   Future<void> _loadMostWatched() async {
@@ -369,6 +380,29 @@ class _HomeScreenState extends State<HomeScreen> {
                   valueListenable: _showcaseN,
                   builder: (_, pick, __) => HomeHero(pick: pick ?? defaultPick),
                 ),
+                if (continuing.isNotEmpty) ...[
+                  const _RowHeader(title: 'Continue Watching'),
+                  SizedBox(
+                    height: 190,
+                    child: ListView.builder(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      scrollDirection: Axis.horizontal,
+                      itemCount: continuing.length,
+                      itemBuilder: (_, i) => Padding(
+                        padding: const EdgeInsets.only(right: 14),
+                        child: SizedBox(
+                          width: 120,
+                          child: PosterTile(
+                            title: continuing[i].name,
+                            cover: continuing[i].cover,
+                            onSelect: () => VodPlayerScreen.resume(context, continuing[i]),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
                 if (mostWatched.isNotEmpty && !Branding.I.vodOnly) ...[
                   const _RowHeader(title: 'Your Most Watched Channels'),
                   SizedBox(
