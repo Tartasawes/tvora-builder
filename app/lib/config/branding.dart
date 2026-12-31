@@ -17,6 +17,7 @@ class Branding {
   final int buildNumber;       // this build's GitHub Actions run number
   final bool hasCustomLogo;    // true if icon_url was set (assets/logo.png is your art, not a placeholder)
   final bool vodOnly;          // movies & series only — Live TV, guide, catch-up, multiview, recordings removed
+  final String layout;         // home screen style: 'classic' or 'tiles'
 
   const Branding({
     required this.appName,
@@ -31,6 +32,7 @@ this.tmdbApiKey = '',     this.repo = '',
     this.buildNumber = 0,
     this.hasCustomLogo = false,
     this.vodOnly = false,
+    this.layout = 'classic',
   });
 
 
@@ -57,6 +59,7 @@ this.tmdbApiKey = '',     this.repo = '',
       buildNumber: (j['build_number'] as num?)?.toInt() ?? 0,
       hasCustomLogo: j['has_custom_logo'] == true,
       vodOnly: j['vod_only'] == true,
+      layout: j['layout'] ?? 'classic',
     );
   }
 

@@ -18,6 +18,9 @@ import 'series_detail_screen.dart';
 import 'section_rail.dart';
 import 'home_hero.dart';
 import 'movies_screen.dart';
+import 'my_list_screen.dart';
+import 'sports_screen.dart';
+import 'tile_home.dart';
 import 'recordings_screen.dart';
 import 'series_screen.dart';
 import 'servers_screen.dart';
@@ -304,6 +307,30 @@ class _HomeScreenState extends State<HomeScreen> {
           const Divider(height: 1),
           const Expanded(child: Center(child: CircularProgressIndicator())),
         ]),
+      );
+    }
+    if (Branding.I.layout == 'tiles') {
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _confirmExit();
+        },
+        child: Focus(
+          onKeyEvent: _onColorKey,
+          child: TileHome(
+            brandBar: _brandBar(),
+            continuing: continuing,
+            onResume: (s) => VodPlayerScreen.resume(context, s),
+            onLive: () => _openScreen(const LiveChannelsScreen()),
+            onMovies: () => _openScreen(const MoviesScreen()),
+            onSeries: () => _openScreen(const SeriesScreen()),
+            onSports: () => _openScreen(const SportsScreen()),
+            onSearch: _openSearch,
+            onMyList: () => _openScreen(const MyListScreen()),
+            onRecordings: () => _openScreen(const RecordingsScreen()),
+            onSettings: _openSettings,
+          ),
+        ),
       );
     }
     final popularMovies = repo.supportsVod ? repo.popularMovies : const <VodItem>[];

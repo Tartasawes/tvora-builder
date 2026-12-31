@@ -39,6 +39,12 @@ on:
         description: 'Pre-configured servers as JSON — if set, login shows a picker instead of a raw URL field'
         required: false
         default: '[{"name":"Prada","host":"https://pradahype.com"},{"name":"CDN","host":"http://kytv.xyz"},{"name":"XYZ Live","host":"https://live.xyzchd.io:443"},{"name":"BlackLabel","host":"http://blklabelx.online"}]'
+      layout:
+        description: "Home screen style (tiles = big buttons for Live TV, Movies, Series and Sports Hub)"
+        required: false
+        type: choice
+        options: [classic, tiles]
+        default: classic
       vod_only:
         description: "Movies & series only (no Live TV, guide, catch-up, multiview or recordings)"
         required: false
@@ -101,7 +107,8 @@ jobs:
             --tmdb-api-key "${{ inputs.tmdb_api_key || secrets.TMDB_API_KEY }}" \
             --repo "${{ github.repository }}" \
             --build-number "${{ github.run_number }}" \
-            --vod-only "${{ inputs.vod_only }}"
+            --vod-only "${{ inputs.vod_only }}" \
+            --layout "${{ inputs.layout }}"
 
       - name: Build APK
         working-directory: build/proj
